@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && exists(/databases/$(database)/documents/operators/$(request.auth.uid));
+    }
+    function hasKeys(d, fields) { return d.keys().hasOnly(fields) && d.keys().hasAll(fields); }
+    function text(s, cap) { return s is string && s.size() > 0 && s.size() <= cap; }
+    function photo(s, cap) { return s is string && s.size() <= cap && (s == '' || s.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')); }
+    function submit(group, id) {
+      let lease = getAfter(/databases/$(database)/documents/submission_limits/$(request.auth.uid)).data;
+      return lease.at == request.time && lease.group == group && lease.entry == id;
+    }
+    function wishesOpen() {
+      let box = /databases/$(database)/documents/settings/wish_box;
+      return !exists(box) || get(box).data.open == true;
+    }
+    match /operators/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    match /submission_limits/{uid} {
+      function valid() {
+        let d = request.resource.data;
+        return request.auth != null && request.auth.uid == uid && hasKeys(d, ['at', 'group', 'entry'])
+          && d.at == request.time && d.group in ['questions', 'wishes'] && text(d.entry, 40);
+      }
+      allow create: if valid();
+      allow update: if valid() && request.time >= resource.data.at + duration.value(12, 's');
+    }
+    match /questions/{id} {
+      function validAnswer() {
+        let d = request.resource.data;
+        return d.diff(resource.data).affectedKeys().hasOnly(['answer', 'published', 'answered_at'])
+          && ((d.published == false && d.answer == null && d.answered_at == null)
+            || (d.published == true && text(d.answer, 2000) && d.answered_at is timestamp
+              && (d.answered_at == request.time || d.answered_at == resource.data.answered_at)));
+      }
+      allow get: if resource.data.published == true || owner();
+      allow list: if (request.query.limit <= 200 && resource.data.published == true) || owner();
+      allow create: if request.auth != null && submit('questions', id)
+        && hasKeys(request.resource.data, ['body','created_at','published','answer','answered_at'])
+        && text(request.resource.data.body, 500) && request.resource.data.created_at == request.time
+        && request.resource.data.published == false && request.resource.data.answer == null && request.resource.data.answered_at == null;
+      allow update: if owner() && validAnswer();
+      allow delete: if owner();
+    }
+    match /wishes/{id} {
+      allow read, delete: if owner();
+      allow create: if request.auth != null && submit('wishes', id)
+        && hasKeys(request.resource.data, ['body','created_at','is_read'])
+        && text(request.resource.data.body, 1000) && request.resource.data.created_at == request.time
+        && request.resource.data.is_read == false && wishesOpen();
+      allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_read']) && request.resource.data.is_read is bool;
+    }
+    match /profile/public {
+      allow get: if true;
+      allow create, update: if owner() && hasKeys(request.resource.data, ['nickname','bio','photo'])
+        && text(request.resource.data.nickname, 30) && request.resource.data.bio is string && request.resource.data.bio.size() <= 120
+        && photo(request.resource.data.photo, 400000);
+    }
+    match /settings/rules {
+      allow get: if true;
+      allow create, update: if owner() && hasKeys(request.resource.data, ['value'])
+        && request.resource.data.value is string && request.resource.data.value.size() <= 100000;
+    }
+    match /settings/background {
+      allow get: if true;
+      allow create, update: if owner() && hasKeys(request.resource.data, ['value'])
+        && request.resource.data.value is string && request.resource.data.value.size() <= 950000;
+    }
+    match /settings/wish_box {
+      allow get: if true;
+      allow create, update: if owner() && hasKeys(request.resource.data, ['open']) && request.resource.data.open is bool;
+    }
+    match /profile/original {
+      allow get: if owner();
+      allow create, update: if owner() && hasKeys(request.resource.data, ['photo_src']) && photo(request.resource.data.photo_src, 950000);
+    }
+  }
+}

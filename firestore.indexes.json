@@ -1,0 +1,4 @@
+{
+  "indexes": [{"collectionGroup":"questions","queryScope":"COLLECTION","fields":[{"fieldPath":"published","order":"ASCENDING"},{"fieldPath":"answered_at","order":"DESCENDING"}]}],
+  "fieldOverrides": []
+}
