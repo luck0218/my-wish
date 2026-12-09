@@ -17,7 +17,6 @@ const isPages = import.meta.env.MODE === "pages";
 
 function PagesGate({ onIn }: { onIn: () => void }) {
   const [checking, setChecking] = useState(true);
-  const [id, setId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -32,7 +31,7 @@ function PagesGate({ onIn }: { onIn: () => void }) {
     setChecking(true);
     setError("");
     try {
-      if (await (await import("../pages-hosting/backend")).ownerLogin(id, password)) onIn();
+      if (await (await import("../pages-hosting/backend")).ownerLogin(admin, password)) onIn();
     } catch (e) { setError((e as Error).message); }
     finally { setPassword(""); setChecking(false); }
   };
@@ -43,8 +42,6 @@ function PagesGate({ onIn }: { onIn: () => void }) {
         {error && <p role="alert" className="mt-3 text-sm text-[#A6223D]">{error}</p>}
         <form onSubmit={login} className="grid gap-2">
         {pagesConfig.provider === "supabase" && <>
-          <label htmlFor="pages-id">아이디</label>
-          <input id="pages-id" autoComplete="username" autoCapitalize="none" required value={id} onChange={e => setId(e.target.value)} className="rounded-xl bg-[#F1EDFF] p-3" />
           <label htmlFor="pages-password">비밀번호</label>
           <input id="pages-password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} className="rounded-xl bg-[#F1EDFF] p-3" />
         </>}
