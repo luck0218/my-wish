@@ -57,7 +57,7 @@ export default function Chat() {
     return () => { active = false; };
   }, []);
   const reply = async (id: Question["id"]) => {
-    if (!owner || saving || !draft.trim()) return;
+    if (!owner || saving || deleting !== null || !draft.trim()) return;
     setSaving(true);
     setReplyError("");
     try {
@@ -68,6 +68,19 @@ export default function Chat() {
       setEditing(null);
     } catch (error) { setReplyError((error as Error).message); }
     finally { setSaving(false); }
+  };
+  const [deleting, setDeleting] = useState<Question["id"] | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteQuestion = async (id: Question["id"]) => {
+    if (!owner || saving || deleting !== null || !window.confirm("이 질문을 삭제할까요? 달린 답변도 함께 삭제돼요.")) return;
+    setDeleting(id);
+    setDeleteError("");
+    try {
+      await ownerApi(`/api/admin/questions/${id}`, { method: "DELETE" });
+      setRows(current => current?.filter(q => q.id !== id) ?? []);
+      setEditing(current => current === id ? null : current);
+    } catch (error) { setDeleteError((error as Error).message); }
+    finally { setDeleting(null); }
   };
   const end = useRef<HTMLDivElement>(null);
 
@@ -126,13 +139,14 @@ export default function Chat() {
       <main className="mx-auto w-full max-w-xl flex-1 px-4 pb-6">
         {loadError && <p role="status" className="mt-4 rounded-2xl bg-white px-4 py-3 text-sm leading-relaxed text-[#A6223D] [word-break:keep-all]">{loadError}</p>}
 
+        {deleteError && <p role="alert" className="mt-4 text-sm text-[#A6223D]">{deleteError}</p>}
         <ol className="space-y-6 pt-6" aria-label="대화">
           {rows?.map(it => (
             <li key={it.id} className="space-y-2">
               <Mine id={`q${it.id}`} look={look} meta={dateTimeKo(it.created_at)}>{it.body}</Mine>
-              {owner && !it.answer && (
+              {owner && (
                 <div className="flex flex-col items-end gap-2">
-                  {editing === it.id ? (
+                  {!it.answer && (editing === it.id ? (
                     <form className="grid w-full max-w-sm gap-2" onSubmit={e => { e.preventDefault(); void reply(it.id); }}>
                       <textarea aria-label="답변" maxLength={2000} rows={3} value={draft} onChange={e => setDraft(e.target.value)} className="rounded-xl bg-white p-3" />
                       {replyError && <p role="alert" className="text-sm text-[#A6223D]">{replyError}</p>}
@@ -141,7 +155,8 @@ export default function Chat() {
                         <button type="submit" disabled={saving || !draft.trim()} className="rounded-xl bg-[#11009E] px-3 py-2 text-white">답변 올리기</button>
                       </div>
                     </form>
-                  ) : <button type="button" disabled={saving} onClick={() => { setEditing(it.id); setDraft(""); setReplyError(""); }} className="rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-[#4942E4]">답변하기</button>}
+                  ) : <button type="button" disabled={saving} onClick={() => { setEditing(it.id); setDraft(""); setReplyError(""); }} className="rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-[#4942E4]">답변하기</button>)}
+                  <button type="button" disabled={saving || deleting !== null} onClick={() => void deleteQuestion(it.id)} className="rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-[#A6223D] disabled:opacity-60">{deleting === it.id ? "삭제 중…" : "삭제"}</button>
                 </div>
               )}
               {it.answer !== null && it.answered_at !== null && <div className="flex items-start gap-2">
