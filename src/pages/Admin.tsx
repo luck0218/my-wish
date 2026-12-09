@@ -31,7 +31,7 @@ function PagesGate({ onIn }: { onIn: () => void }) {
     setChecking(true);
     setError("");
     try {
-      if (await (await import("../pages-hosting/backend")).ownerLogin(admin, password)) onIn();
+      if (await (await import("../pages-hosting/backend")).ownerLogin('admin', password)) onIn();
     } catch (e) { setError((e as Error).message); }
     finally { setPassword(""); setChecking(false); }
   };
