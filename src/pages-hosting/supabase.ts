@@ -28,7 +28,7 @@ export async function ownerLogin(id: string, password: string) {
   const message = "아이디 또는 비밀번호를 확인해 주세요.";
   if (id.trim().toLowerCase() !== "admin" || !password) throw new PageError(message);
   const c = db();
-  const result = await c.auth.signInWithPassword({ email: "askbox-admin@example.com", password });
+  const result = await c.auth.signInWithPassword({ email: "maimala@naver.com", password });
   if (result.error) throw new PageError(message);
   try {
     if (await ownerSession()) return true;
