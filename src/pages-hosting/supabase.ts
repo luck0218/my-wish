@@ -77,7 +77,7 @@ export async function request(path: string, method: string, input: Record<string
     return { wishesOpen: open };
   }
   if (path === "/api/answers") {
-    return { rows: check(await c.from("askbox_questions").select("*").not("answered_at", "is", null).order("answered_at", { ascending: false }).limit(200)) };
+        return { rows: check(await c.from("askbox_questions").select("*").order("created_at", { ascending: false }).limit(200)) };
   }
   if (admin && group === "check") {
     if (!await ownerSession()) throw notOwner();
