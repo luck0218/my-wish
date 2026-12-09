@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { ownerApi } from "../owner/ownerApi";
 import { Avatar, Composer, TopBar, dateTimeKo, useProfile, useSettings } from "../components/sky";
 import { Backdrop, Rich, chatStyles, plain } from "../components/rich";
 
-type Answered = { id: number | string; body: string; answer: string; answered_at: string; created_at: string };
+type Question = { id: number | string; body: string; answer: string | null; answered_at: string | null; created_at: string };
 type Mine = { id: number | string; body: string; at: string };
 
 const MINE = import.meta.env.MODE === "pages" ? `asked.pages.v1:${location.pathname}` : "asked.v1";
@@ -36,16 +37,42 @@ export default function Chat() {
   const profile = useProfile();
   const settings = useSettings();
   const look = chatStyles(settings?.background.colors);
-  const [rows, setRows] = useState<Answered[] | null>(null);
+  const [rows, setRows] = useState<Question[] | null>(null);
   const [mine, setMine] = useState<Mine[]>(readMine);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [owner, setOwner] = useState(false);
+  const [editing, setEditing] = useState<Question["id"] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [replyError, setReplyError] = useState("");
+  useEffect(() => {
+    if (import.meta.env.MODE !== "pages") return;
+    let active = true;
+    void import("../pages-hosting/backend").then(m => m.ownerSession()).then(ok => {
+      if (active) setOwner(ok);
+    }).catch(() => { if (active) setOwner(false); });
+    return () => { active = false; };
+  }, []);
+  const reply = async (id: Question["id"]) => {
+    if (!owner || saving || !draft.trim()) return;
+    setSaving(true);
+    setReplyError("");
+    try {
+      const { row } = await ownerApi<{ row: Question }>(`/api/admin/questions/${id}`, {
+        method: "PATCH", body: JSON.stringify({ answer: draft.trim() }),
+      });
+      setRows(current => current?.map(q => q.id === id ? row : q) ?? [row]);
+      setEditing(null);
+    } catch (error) { setReplyError((error as Error).message); }
+    finally { setSaving(false); }
+  };
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
-    api<{ rows: Answered[] }>("/api/answers").then(r => {
+    api<{ rows: Question[] }>("/api/answers").then(r => {
       if (active) setRows([...r.rows].reverse());
     }, e => {
       if (active) { setRows([]); setLoadError(e.message); }
@@ -53,8 +80,8 @@ export default function Chat() {
     return () => { active = false; };
   }, []);
 
-  const answeredIds = new Set(rows?.map(r => r.id));
-  const pending = mine.filter(m => !answeredIds.has(m.id));
+  const visibleIds = new Set(rows?.map(r => r.id));
+  const pending = mine.filter(m => !visibleIds.has(m.id));
 
   useEffect(() => {
     if (rows) end.current?.scrollIntoView({ block: "end" });
@@ -89,7 +116,21 @@ export default function Chat() {
           {rows?.map(it => (
             <li key={it.id} className="space-y-2">
               <Mine id={`q${it.id}`} look={look} meta={dateTimeKo(it.created_at)}>{it.body}</Mine>
-              <div className="flex items-start gap-2">
+              {owner && !it.answer && (
+                <div className="flex flex-col items-end gap-2">
+                  {editing === it.id ? (
+                    <form className="grid w-full max-w-sm gap-2" onSubmit={e => { e.preventDefault(); void reply(it.id); }}>
+                      <textarea aria-label="답변" maxLength={2000} rows={3} value={draft} onChange={e => setDraft(e.target.value)} className="rounded-xl bg-white p-3" />
+                      {replyError && <p role="alert" className="text-sm text-[#A6223D]">{replyError}</p>}
+                      <div className="flex justify-end gap-2">
+                        <button type="button" disabled={saving} onClick={() => setEditing(null)}>취소</button>
+                        <button type="submit" disabled={saving || !draft.trim()} className="rounded-xl bg-[#11009E] px-3 py-2 text-white">답변 올리기</button>
+                      </div>
+                    </form>
+                  ) : <button type="button" disabled={saving} onClick={() => { setEditing(it.id); setDraft(""); setReplyError(""); }} className="rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-[#4942E4]">답변하기</button>}
+                </div>
+              )}
+              {it.answer !== null && it.answered_at !== null && <div className="flex items-start gap-2">
                 <Avatar profile={profile} size={34} />
                 <div className="min-w-0 max-w-[78%]">
                   <p className="mb-1 text-sm font-semibold text-[#4942E4]" style={look.meta}>{profile?.nickname}</p>
@@ -107,7 +148,7 @@ export default function Chat() {
                   </div>
                   <span className="mt-1 block pl-1 text-[11px] text-[#6C6FC0]" style={look.meta}>{dateTimeKo(it.answered_at)}</span>
                 </div>
-              </div>
+              </div>}
             </li>
           ))}
           {pending.map(m => (
