@@ -5,7 +5,7 @@ function backend() {
 }
 
 export const ownerSession = async () => (await backend()).ownerSession();
-export const ownerLogin = async () => (await backend()).ownerLogin();
+export const ownerLogin = async (id = "", password = "") => pagesConfig.provider === "firebase" ? (await import("./firebase")).ownerLogin() : (await import("./supabase")).ownerLogin(id, password);
 export const ownerLogout = async () => (await backend()).ownerLogout();
 export async function pagesApi<T>(path: string, init: RequestInit): Promise<T> {
   try {

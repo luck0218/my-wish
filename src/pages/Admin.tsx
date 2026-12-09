@@ -17,6 +17,8 @@ const isPages = import.meta.env.MODE === "pages";
 
 function PagesGate({ onIn }: { onIn: () => void }) {
   const [checking, setChecking] = useState(true);
+  const [id, setId] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
@@ -25,22 +27,31 @@ function PagesGate({ onIn }: { onIn: () => void }) {
     }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [onIn]);
-  const login = async () => {
+  const login = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setChecking(true);
     setError("");
     try {
-      if (await (await import("../pages-hosting/backend")).ownerLogin()) onIn();
+      if (await (await import("../pages-hosting/backend")).ownerLogin(id, password)) onIn();
     } catch (e) { setError((e as Error).message); }
-    finally { setChecking(false); }
+    finally { setPassword(""); setChecking(false); }
   };
   return (
     <main className={`dream-bg grid min-h-dvh place-items-center px-5 ${ink}`}>
       <section className="w-full max-w-sm rounded-[28px] bg-white/80 p-6 shadow-sm [word-break:keep-all]">
         <h1 className="text-xl font-bold">로그인</h1>
         {error && <p role="alert" className="mt-3 text-sm text-[#A6223D]">{error}</p>}
-        <button type="button" onClick={() => void login()} disabled={checking} className="mt-4 w-full rounded-2xl bg-[#11009E] py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60">
-          {checking ? "계정을 확인하고 있어요…" : `${pagesConfig.provider === "firebase" ? "Google" : "GitHub"} 계정으로 로그인`}
+        <form onSubmit={login} className="grid gap-2">
+        {pagesConfig.provider === "supabase" && <>
+          <label htmlFor="pages-id">아이디</label>
+          <input id="pages-id" autoComplete="username" autoCapitalize="none" required value={id} onChange={e => setId(e.target.value)} className="rounded-xl bg-[#F1EDFF] p-3" />
+          <label htmlFor="pages-password">비밀번호</label>
+          <input id="pages-password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} className="rounded-xl bg-[#F1EDFF] p-3" />
+        </>}
+        <button type="submit" disabled={checking} className="mt-4 w-full rounded-2xl bg-[#11009E] py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60">
+          {checking ? "계정을 확인하고 있어요…" : pagesConfig.provider === "firebase" ? "Google 계정으로 로그인" : "로그인"}
         </button>
+        </form>
       </section>
     </main>
   );

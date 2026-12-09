@@ -24,10 +24,19 @@ export async function ownerSession() {
   return check(await c.rpc("askbox_is_owner")) === true;
 }
 
-export async function ownerLogin() {
-  const redirectTo = `${location.origin}${location.pathname}`;
-  check(await db().auth.signInWithOAuth({ provider: "github", options: { redirectTo } }));
-  return false;
+export async function ownerLogin(id: string, password: string) {
+  const message = "아이디 또는 비밀번호를 확인해 주세요.";
+  if (id.trim().toLowerCase() !== "admin" || !password) throw new PageError(message);
+  const c = db();
+  const result = await c.auth.signInWithPassword({ email: "askbox-admin@example.com", password });
+  if (result.error) throw new PageError(message);
+  try {
+    if (await ownerSession()) return true;
+    throw notOwner();
+  } catch (error) {
+    await ownerLogout();
+    throw error;
+  }
 }
 
 export async function ownerLogout() { check(await db().auth.signOut({ scope: "local" })); }
