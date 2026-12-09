@@ -7,7 +7,8 @@ import { Backdrop, Rich, chatStyles, plain } from "../components/rich";
 type Question = { id: number | string; body: string; answer: string | null; answered_at: string | null; created_at: string };
 type Mine = { id: number | string; body: string; at: string };
 
-const MINE = import.meta.env.MODE === "pages" ? `asked.pages.v1:${location.pathname}` : "asked.v1";
+const IS_PAGES = import.meta.env.MODE === "pages";
+const MINE = IS_PAGES ? `asked.pages.v1:${location.pathname}` : "asked.v1";
 const readMine = (): Mine[] => { try { return JSON.parse(localStorage.getItem(MINE) ?? "[]"); } catch { return []; } };
 const saveMine = (m: Mine[]) => { try { localStorage.setItem(MINE, JSON.stringify(m.slice(-50))); } catch { /* 저장소가 막히면 이번 화면에만 */ } };
 
@@ -72,16 +73,22 @@ export default function Chat() {
 
   useEffect(() => {
     let active = true;
-    api<{ rows: Question[] }>("/api/answers").then(r => {
-      if (active) setRows([...r.rows].reverse());
-    }, e => {
-      if (active) { setRows([]); setLoadError(e.message); }
-    });
-    return () => { active = false; };
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      void api<{ rows: Question[] }>("/api/answers").then(r => {
+        if (active && current === request) { setRows([...r.rows].reverse()); setLoadError(""); }
+      }, e => {
+        if (active && current === request) setLoadError(e.message);
+      });
+    };
+    refresh();
+    if (IS_PAGES) window.addEventListener("focus", refresh);
+    return () => { active = false; window.removeEventListener("focus", refresh); };
   }, []);
 
   const visibleIds = new Set(rows?.map(r => r.id));
-  const pending = mine.filter(m => !visibleIds.has(m.id));
+  const pending = IS_PAGES ? [] : mine.filter(m => !visibleIds.has(m.id));
 
   useEffect(() => {
     if (rows) end.current?.scrollIntoView({ block: "end" });
@@ -92,9 +99,16 @@ export default function Chat() {
     setError("");
     try {
       const r = await api<{ id: number | string }>("/api/questions", { method: "POST", body: JSON.stringify({ body }) });
-      const next = [...mine, { id: r.id, body, at: new Date().toISOString() }];
-      setMine(next);
-      saveMine(next);
+      const at = new Date().toISOString();
+      if (IS_PAGES) {
+        setRows(current => current?.some(q => q.id === r.id) ? current : [...(current ?? []), {
+          id: r.id, body, answer: null, answered_at: null, created_at: at,
+        }]);
+      } else {
+        const next = [...mine, { id: r.id, body, at }];
+        setMine(next);
+        saveMine(next);
+      }
       return true;
     } catch (e) {
       setError((e as Error).message);
